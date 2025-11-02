@@ -12,10 +12,10 @@ def parse(tokens: list[Token]) -> Stmt:
             statements.append(parser.declaration())
         except LoxSyntaxError:
             parser.synchronize()
-    
+
     if parser.errors:
         raise LoxStaticError(parser.errors)
-        
+
     return Program(statements)
 
 
@@ -36,7 +36,7 @@ class Parser:
     #
     def expression(self) -> Expr:
         return self.assignment()
-    
+
     def assignment(self) -> Expr:
         expr = self.logic_or()
         if self.match("EQUAL"):
@@ -57,7 +57,7 @@ class Parser:
             right = self.logic_and()
             expr = Logical(expr, operator, right)
         return expr
-    
+
     def logic_and(self) -> Expr:
         expr = self.equality()
         while self.match("AND"):
@@ -81,7 +81,7 @@ class Parser:
             right = self.term()
             expr = Binary(expr, operator, right)
         return expr
-    
+
     def term(self) -> Expr:
         expr = self.factor()
         while self.match("MINUS", "PLUS"):
@@ -89,7 +89,7 @@ class Parser:
             right = self.factor()
             expr = Binary(expr, operator, right)
         return expr
-    
+
     def factor(self) -> Expr:
         expr = self.unary()
         while self.match("SLASH", "STAR"):
@@ -97,38 +97,49 @@ class Parser:
             right = self.unary()
             expr = Binary(expr, operator, right)
         return expr
-    
+
     def unary(self) -> Expr:
         if self.match("BANG", "MINUS"):
             operator = self.previous()
             right = self.unary()
             return Unary(operator, right)
         return self.call()
-    
+
     def call(self) -> Expr:
+        """
+        Esta é, em linhas gerais, a argumentsregra gramatical traduzida em código, com a diferença de que também lidamos com o caso de ausência de argumentos. Primeiro, verificamos se o próximo token é vazio ). Se for, não tentamos analisar nenhum argumento.
+
+        Caso contrário, analisamos uma expressão e procuramos uma vírgula que indique a presença de outro argumento após ela. Repetimos esse processo até encontrarmos vírgulas após cada expressão. Quando não encontramos uma vírgula, a lista de argumentos deve estar completa e consumimos o parêntese de fechamento esperado. Por fim, agrupamos a função chamada e seus argumentos em um nó AST de chamada.
+        """
         expr = self.primary()
         while True:
-            if self.match("LEFT_PAREN"):
-                expr = self.finish_call(expr)
-            elif self.match("DOT"):
-                msg = "Expect property name after '.'."
-                name = self.consume("IDENTIFIER", msg)
-                expr = Get(expr, name)
+            if self.match("LEFT_PAREN"):  # verifica se é uma chamada de função
+                expr = self.finish_call(expr)  # completa a chamada de função
+            elif self.match("DOT"):  # DOT == ponto, acesso a propriedade
+                # Acesso a propriedade: consome o '.' e o IDENTIFIER seguinte.
+                # Cria um nó Get(object=expr, name=identifier).
+                # Esse Get pode, na próxima volta do loop, tornar-se o callee de uma Call
+                # (ex.: obj.prop() → primeiro cria Get(obj, "prop"), depois finish_call é chamado).
+                msg = "Expect property name after '.'."  # mensagem de erro
+                name = self.consume("IDENTIFIER", msg)  # consome o nome da propriedade
+                expr = Get(expr, name)  # cria um nó Get na AST
             else:
                 break
         return expr
-    
-    def finish_call(self, callee: Expr) -> Expr:
+
+    def finish_call(self, callee: Expr) -> Expr:  # completa a chamada de função
         arguments = []
         if not self.check("RIGHT_PAREN"):
             arguments.append(self.expression())
-            while self.match("COMMA"):
+            while self.match(
+                "COMMA"
+            ):  # enquanto não for o fim dos argumentos, COMMA == virgula
                 arguments.append(self.expression())
-                if len(arguments) > 255:
+                if len(arguments) > 255:  # limitação de número de argumentos
                     self.error(self.previous(), "Can't have more than 255 arguments.")
         paren = self.consume("RIGHT_PAREN", "Expect ')' after arguments.")
         return Call(callee, paren, arguments)
-    
+
     def super_expression(self) -> Super:
         keyword = self.consume("SUPER", "Expect 'super' keyword.")
         self.consume("DOT", "Expect '.' after 'super'.")
@@ -170,7 +181,7 @@ class Parser:
                 return self.class_declaration()
             case _:
                 return self.statement()
-    
+
     def statement(self) -> Stmt:
         match self.peek().type:
             case "PRINT":
@@ -198,7 +209,7 @@ class Parser:
         expr = self.expression()
         self.consume("SEMICOLON", "Expect ';' after expression.")
         return Expression(expr)
-    
+
     def var_declaration(self) -> Var:
         self.consume("VAR", "Expect 'var' keyword.")
         name = self.consume("IDENTIFIER", "Expect variable name.")
@@ -218,7 +229,7 @@ class Parser:
             statements.append(self.declaration())
         self.consume("RIGHT_BRACE", "Expect '}' after block.")
         return Block(statements)
-    
+
     def if_statement(self) -> If:
         self.consume("IF", "Expect 'if'.")
         self.consume("LEFT_PAREN", "Expect '(' after 'if'.")
@@ -229,7 +240,7 @@ class Parser:
         if self.match("ELSE"):
             else_branch = self.statement()
         return If(condition, then_branch, else_branch)
-    
+
     def while_statement(self) -> While:
         self.consume("WHILE", "Expect 'while'.")
         self.consume("LEFT_PAREN", "Expect '(' after 'while'.")
@@ -237,7 +248,7 @@ class Parser:
         self.consume("RIGHT_PAREN", "Expect ')' after condition.")
         body = self.statement()
         return While(condition, body)
-    
+
     def for_statement(self):
         self.consume("FOR", "Expect 'for'.")
         self.consume("LEFT_PAREN", "Expect '(' after 'for'.")
@@ -256,7 +267,7 @@ class Parser:
             increment = self.expression()
         self.consume("RIGHT_PAREN", "Expect ')' after for clauses.")
         body = self.statement()
-        
+
         if increment is not None:
             body = Block([body, Expression(increment)])
         if condition is None:
@@ -265,30 +276,50 @@ class Parser:
         if initializer is not None:
             body = Block([initializer, body])
         return body
-    
+
     def function(self, kind: str) -> Stmt:
         name = self.consume("IDENTIFIER", f"Expect {kind} name.")
         self.consume("LEFT_PAREN", f"Expect '(' after {kind} name.")
         parameters = []
-        if not self.check("RIGHT_PAREN"):
+        if not self.check(
+            "RIGHT_PAREN"
+        ):  # se não encontrou parênteses direito, então há argumentos
             argument = self.consume("IDENTIFIER", "Expect parameter name.")
             parameters.append(argument)
-            while self.match("COMMA"):
-                argument = self.consume("IDENTIFIER", "Expect parameter name.")
-                parameters.append(argument)
-                if len(parameters) > 255:
+            while self.match(
+                "COMMA"
+            ):  # enquanto encontrar vírgulas, há mais argumentos
+                argument = self.consume(
+                    "IDENTIFIER", "Expect parameter name."
+                )  # consome o próximo argumento
+                parameters.append(argument)  # adiciona na lista de argumentos
+                if (
+                    len(parameters) > 255
+                ):  # se passar do limite (arity), é identificado um erro
                     self.error(argument, "Can't have more than 255 parameters.")
-        self.consume("RIGHT_PAREN", "Expect ')' after parameters.")
-        if self.check("LEFT_BRACE"):
-            body = self.block_statement()
+        self.consume(
+            "RIGHT_PAREN", "Expect ')' after parameters."
+        )  # identifica o fim dos argumentos
+        if self.check("LEFT_BRACE"):  # começa o bloco da declaração da função
+            body = (
+                self.block_statement()
+            )  # adiciona um bloco onde está o conteúdo da função
         else:
-            raise self.error(self.peek(), "Expect '{' before function body.")
-        return Function(name, parameters, body.statements)
+            raise self.error(
+                self.peek(), "Expect '{' before function body."
+            )  # se não encontrar '{', emite o erro
+        return Function(
+            name,
+            parameters,
+            body.statements,  # o resultado é uma lista de tokens para o nome de cada parâmetro, facilitando a localização em caso de erro. token = nome, posição
+        )  # o resultado é uma lista de tokens para o nome de cada parâmetro, facilitando a localização em caso de erro. token = nome, posição
 
     def return_statement(self):
         keyword = self.consume("RETURN", "Expect 'return' keyword.")
         value = None
-        if not self.check("SEMICOLON"):
+        if not self.check(
+            "SEMICOLON"
+        ):  # verifica se o proximo caracter é um ';', caso seja, entende-se que não há um valor de retorno, assim o value se mantém nulo
             value = self.expression()
         self.consume("SEMICOLON", "Expect ';' after return value.")
         return Return(keyword, value)
@@ -296,7 +327,7 @@ class Parser:
     def class_declaration(self) -> Class:
         self.consume("CLASS", "Expect 'class' keyword.")
         class_name = self.consume("IDENTIFIER", "Expect class name.")
-        
+
         superclass = None
         if self.match("LESS"):
             name = self.consume("IDENTIFIER", "Expect superclass name.")
@@ -307,12 +338,12 @@ class Parser:
         while not self.check("RIGHT_BRACE"):
             methods.append(self.function("method"))
         self.consume("RIGHT_BRACE", "Expect '}' after class body.")
-        
+
         return Class(class_name, superclass, methods=methods)
-    
+
     #
     # Utilities
-    # 
+    #
     def match(self, *types: TokenType) -> bool:
         for type in types:
             if self.check(type):
@@ -327,7 +358,7 @@ class Parser:
         if not self.is_at_end():
             self.current += 1
         return self.previous()
-    
+
     def is_at_end(self) -> bool:
         return self.peek().type == "EOF"
 
@@ -336,12 +367,12 @@ class Parser:
 
     def previous(self) -> Token:
         return self.tokens[self.current - 1]
-    
+
     def consume(self, type: TokenType, message: str) -> Token:
         if self.check(type):
             return self.advance()
         raise self.error(self.peek(), message)
-    
+
     def error(self, token: Token, message: str):
         error = LoxSyntaxError.from_token(token, message)
         self.errors.append(error)
@@ -349,7 +380,16 @@ class Parser:
 
     def synchronize(self):
         self.advance()
-        boundary_tokens = {"CLASS", "FUN", "VAR", "FOR", "IF", "WHILE", "PRINT", "RETURN"}
+        boundary_tokens = {
+            "CLASS",
+            "FUN",
+            "VAR",
+            "FOR",
+            "IF",
+            "WHILE",
+            "PRINT",
+            "RETURN",
+        }
 
         while not self.is_at_end():
             if self.previous().type == "SEMICOLON":

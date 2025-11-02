@@ -52,16 +52,19 @@ class Logical(Expr):
     operator: Token
     right: Expr
 
+
 @dataclass
 class Call(Expr):
     callee: Expr
     paren: Token
     arguments: list[Expr]
 
+
 @dataclass
 class Get(Expr):
     object: Expr
     name: Token
+
 
 @dataclass
 class Set(Expr):
@@ -69,16 +72,19 @@ class Set(Expr):
     name: Token
     value: Expr
 
+
 @dataclass
 class This(Expr):
     keyword: Token
     depth: int = -1
+
 
 @dataclass
 class Super(Expr):
     keyword: Token
     method: Token
     depth: int = -1
+
 
 class Stmt:
     """Abstract Base Class for statements"""
@@ -104,9 +110,11 @@ class Var(Stmt):
     name: Token
     initializer: Expr
 
+
 @dataclass
 class Block(Stmt):
     statements: list[Stmt]
+
 
 @dataclass
 class If(Stmt):
@@ -114,10 +122,12 @@ class If(Stmt):
     then_branch: Stmt
     else_branch: Stmt | None
 
+
 @dataclass
 class While(Stmt):
     condition: Expr
     body: Stmt
+
 
 @dataclass
 class Function(Stmt):
@@ -125,14 +135,17 @@ class Function(Stmt):
     params: list[Token]
     body: list[Stmt]
 
+
 @dataclass
 class Return(Stmt):
+    """Ele armazena o returntoken da palavra-chave para que possamos usar sua localização para relatórios de erros, bem como o valor retornado, se houver."""
+
     keyword: Token
     value: Expr | None
+
 
 @dataclass
 class Class(Stmt):
     name: Token
     superclass: Variable | None
     methods: list[Function]
-

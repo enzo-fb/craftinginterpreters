@@ -1,4 +1,4 @@
-// Example file
-var x = 10;
-print "Hello World!";
-print 4 * x + 2 == 42;
+fun  sayHi ( first , last ) {
+   print  "Olá, " + first + " " + last + "!" ; 
+}
+sayHi ( "Prezado(a)" , "Leitor(a)" );
